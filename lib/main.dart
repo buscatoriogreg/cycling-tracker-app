@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -45,10 +46,28 @@ class WebViewScreen extends StatefulWidget {
 class _WebViewScreenState extends State<WebViewScreen> {
   late final WebViewController _controller;
   bool _isLoading = true;
+  bool _permissionReady = false;
 
   @override
   void initState() {
     super.initState();
+    _requestLocationPermission();
+  }
+
+  Future<void> _requestLocationPermission() async {
+    var status = await Permission.location.status;
+    if (!status.isGranted) {
+      status = await Permission.location.request();
+    }
+    // Also request fine location for better accuracy
+    var fineStatus = await Permission.locationWhenInUse.status;
+    if (!fineStatus.isGranted) {
+      fineStatus = await Permission.locationWhenInUse.request();
+    }
+    _initWebView();
+  }
+
+  void _initWebView() {
     _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setBackgroundColor(const Color(0xFF1A1A2E))
@@ -66,7 +85,7 @@ class _WebViewScreenState extends State<WebViewScreen> {
       })
       ..loadRequest(Uri.parse('https://sikwati.realtimemaster.com'));
 
-    // Enable geolocation on Android
+    // Enable geolocation on Android WebView
     final platform = _controller.platform;
     if (platform is AndroidWebViewController) {
       platform.setGeolocationPermissionsPromptCallbacks(
@@ -78,6 +97,8 @@ class _WebViewScreenState extends State<WebViewScreen> {
         },
       );
     }
+
+    setState(() => _permissionReady = true);
   }
 
   @override
@@ -87,7 +108,10 @@ class _WebViewScreenState extends State<WebViewScreen> {
       body: SafeArea(
         child: Stack(
           children: [
-            WebViewWidget(controller: _controller),
+            if (_permissionReady)
+              WebViewWidget(controller: _controller)
+            else
+              const SizedBox.shrink(),
             if (_isLoading)
               const Center(
                 child: CircularProgressIndicator(
